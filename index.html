@@ -1,0 +1,86 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Darts camera scorer</title>
+<meta name="claude:search" content="A darts scoreboard that watches a real dartboard through the phone camera and scores each dart. It finds the board by itself from a side angle, and any score can be tapped to change it. Plays 101 to 901 and round the clock with up to eight players. Has a tappable on-screen dartboard for manual scoring and corrections, undo, checkout hints and spoken scores. Bottle green with cream and red, like a pub board. Also called an automatic dart counter or autoscorer.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700&family=Barlow:wght@400;600&display=swap">
+<link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+
+<section id="setup">
+  <div id="hero" aria-hidden="true"></div>
+  <main>
+    <h1>Darts camera scorer</h1>
+    <div class="pick" id="modes">
+      <button id="mX" data-mode="x01">101 to 901</button>
+      <button id="mC" data-mode="clock">Round the clock</button>
+    </div>
+    <div id="optX">
+      <h2>Starting score</h2>
+      <div class="pick" id="starts"></div>
+      <label class="sw"><input type="checkbox" id="dout">Must finish on a double</label>
+      <label class="sw"><input type="checkbox" id="din">Must start on a double</label>
+    </div>
+    <div id="optC">
+      <h2>Hit 1 to 20 in order</h2>
+      <label class="sw"><input type="checkbox" id="cbull">Finish on the bull</label>
+      <label class="sw"><input type="checkbox" id="cskip">Doubles move you 2 numbers, trebles 3</label>
+    </div>
+    <h2>Players</h2>
+    <div id="players"></div>
+    <button id="addP">Add player</button>
+    <button id="start" class="go">Start game</button>
+    <button id="resume">Back to current game</button>
+  </main>
+</section>
+
+<section id="play" hidden>
+  <main>
+    <div id="top"><h1 id="gname"></h1><div class="row"><button id="voice"></button><button id="newG">New game</button></div></div>
+    <div class="L">
+      <div id="now" aria-live="polite"><div><div class="who" id="who"></div><p id="msg"></p></div><div class="num big" id="big"></div></div>
+      <div id="others"></div>
+      <div id="cam">
+        <div id="camOff">
+          <button id="camGo" class="go">Start camera</button>
+          <p class="soft" id="camMsg" style="margin-top:8px">Stand the phone off to one side, out of the line of throw, with the whole board in the picture. It finds the board and scores each dart by itself.</p>
+        </div>
+        <div id="camOn" hidden>
+          <p id="stat" aria-live="polite"></p>
+          <canvas id="view" width="640" height="360"></canvas>
+          <div class="row" style="margin:0"><button id="recal" class="go">Recalibrate</button><button id="align">Line up by hand</button></div>
+          <details><summary>Camera problems</summary><p class="soft">Recalibrate finds the board afresh. If the red 20 marker is still not on the 20, tap Turn numbers until it is.</p><div class="row"><button id="turn">Turn numbers</button><button id="reset">Board is empty</button></div><p class="soft" id="info" style="margin-top:8px"></p></details>
+          <button id="camStop">Stop camera</button>
+        </div>
+      </div>
+    </div>
+    <div class="R">
+      <div id="chips"></div>
+      <div id="prev" hidden></div>
+      <div id="bd"></div>
+      <p class="soft" id="hint"></p>
+      <div id="acts"><button id="undo">Undo</button><button id="miss">Miss</button><button id="next">Next player</button></div>
+    </div>
+  </main>
+</section>
+
+<dialog id="fix" aria-labelledby="fixT">
+  <h2 id="fixT"></h2>
+  <div id="fixQ"></div>
+  <div id="fixM"><button data-r="1">Single</button><button data-r="2">Double</button><button data-r="3">Treble</button></div>
+  <div id="fixG"></div>
+  <div id="fixE"><button data-s="25" data-m="1">25</button><button data-s="25" data-m="2">Bull</button><button data-s="0" data-m="0">Miss</button></div>
+  <div id="fixE2" style="grid-template-columns:1fr 1fr;margin:0"><button id="fixR">Not a dart, remove</button><button id="fixC">Leave as it is</button></div>
+</dialog>
+<div id="cal" style="visibility:hidden;pointer-events:none">
+  <div id="calV"><video id="vid" playsinline muted autoplay></video><svg id="grid"></svg><canvas id="loupe" width="264" height="264" hidden></canvas></div>
+  <div id="calB"><p>Drag the four rings on to the <b>middle of the 20, 6, 3 and 11</b>. Roughly is fine, it snaps to the board when you let go. Pull all the darts out first.</p><p id="calM" aria-live="polite" style="font-weight:600;margin-top:6px"></p>
+  <div class="row"><button id="calX">Cancel</button><button id="calOk" class="go">Use this</button></div></div>
+</div>
+
+<script type="module" src="js/app.js"></script>
+</body>
+</html>

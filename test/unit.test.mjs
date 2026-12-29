@@ -1,0 +1,74 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { scoreAt, N } from '../js/board.js';
+import { replay, route } from '../js/rules.js';
+import { REF, ap, homog, findBoard } from '../js/vision.js';
+
+const D = (s, m = 1) => ({ s, m });
+const play = (cfg, ...turns) => replay({ cfg, names: ['A'], turns: turns.map(darts => ({ p: 0, darts })) });
+const x01 = { mode: 'x01', start: 101, dout: true, din: false };
+const clock = { mode: 'clock', cbull: true, cskip: false };
+
+test('positions score correctly', () => {
+  assert.deepEqual(scoreAt(0, 0), D(25, 2));
+  assert.deepEqual(scoreAt(0, -103), D(20, 3));
+  assert.deepEqual(scoreAt(166, 0), D(6, 2));
+  assert.deepEqual(scoreAt(0, 130), D(3, 1));
+  assert.deepEqual(scoreAt(-180, 0), D(0, 0));
+});
+
+test('finishing on a double wins', () => {
+  const r = play(x01, [D(20, 3), D(1), D(20, 2)]);
+  assert.equal(r.P[0].left, 0);
+  assert.equal(r.last.won, true);
+});
+
+test('leaving 1, going below 0 or finishing on a single is a bust', () => {
+  for (const darts of [[D(20, 3), D(20, 2)], [D(20, 3), D(19, 3)], [D(20, 3), D(1), D(20), D(20)].slice(0, 3)]) {
+    const r = play({ ...x01, start: darts.length == 3 ? 81 : 101 }, darts);
+    assert.equal(r.last.bust, true);
+    assert.equal(r.P[0].left, darts.length == 3 ? 81 : 101);
+  }
+});
+
+test('double to start ignores darts before the double', () => {
+  assert.equal(play({ ...x01, din: true }, [D(20), D(10, 2), D(1)]).P[0].left, 80);
+});
+
+test('round the clock goes 1 to 20 then bull', () => {
+  const turns = Array.from({ length: 7 }, (_, i) => [1, 2, 3].map(j => (i * 3 + j == 21 ? D(25) : D(i * 3 + j))));
+  assert.equal(play(clock, ...turns).last.won, true);
+  assert.equal(play({ ...clock, cskip: true }, [D(1, 3), D(4, 2), D(6)]).P[0].target, 7);
+});
+
+test('finish hints', () => {
+  assert.equal(route(170, 3, true), 'T20  T20  Bull');
+  assert.equal(route(40, 1, true), 'D20');
+  assert.equal(route(169, 3, true), undefined);
+});
+
+// Paint a board seen from an angle, then check that it is found with 20 at the top.
+function paint(corners, w, h) {
+  const inv = homog(corners, REF), im = new Uint8ClampedArray(w * h * 4);
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+    const [X, Y] = ap(inv, x, y), r = Math.hypot(X, Y), { s, m } = scoreAt(X, Y), dark = N.indexOf(s) % 2 == 0;
+    const c = r > 226 ? [140, 132, 120] : r > 170 ? [23, 20, 15] : s == 25 ? (m == 2 ? [184, 48, 44] : [31, 122, 76])
+      : m > 1 ? (dark ? [184, 48, 44] : [31, 122, 76]) : dark ? [33, 29, 24] : [220, 205, 164];
+    im.set([...c, 255], (y * w + x) * 4);
+  }
+  return im;
+}
+
+test('finds a board seen from the side', () => {
+  const w = 640, h = 480, corners = [[345, 118], [418, 258], [312, 372], [228, 222]];
+  const r = findBoard(paint(corners, w, h), w, h);
+  assert.ok(r, 'board not found');
+  REF.forEach((p, i) => {
+    const [x, y] = ap(r.H, ...p);
+    assert.ok(Math.hypot(x - corners[i][0], y - corners[i][1]) < 4, `corner ${i} is off`);
+  });
+});
+
+test('does not see a board in a plain picture', () => {
+  assert.equal(findBoard(new Uint8ClampedArray(320 * 240 * 4).fill(120), 320, 240), null);
+});
