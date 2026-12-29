@@ -43,3 +43,11 @@ npm install
 npx playwright install chromium
 npm run test:browser
 ```
+
+For a long game with changing light, knocks to the phone, darts that push each other over and people walking past (about 7 minutes):
+
+```
+npm run test:long
+```
+
+It fails if a dart is scored that was never thrown. `TURNS`, `SEED` and `ONLY` change the game, see the top of `test/long-game.mjs`.

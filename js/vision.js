@@ -167,6 +167,17 @@ export function trace(d,a,b,w,h,grain){
   if(end>3){d.x-=end*d.ux;d.y-=end*d.uy;d.len+=end}
   d.sure=d.far>45&&d.len>d.far*.72&&d.len<d.far*1.35;return d;
 }
+/* Is the change a dart at all? A dart's pixels lie along its own line, for about the length a dart shows from here.
+   A person in the way, or a board that has jumped, is the wrong length, too big, or spread too wide. The limits leave room
+   for neighbours pushed over by the dart, which add their old and new places. board: pixels the board covers. */
+export function dartShaped(d,board){
+  const n=d.pts.length/2,long=d.len/d.far;let k=0;
+  if(d.far>45&&(long<.5||long>1.6))return false; // nearly face-on a dart is too short to judge by length
+  if(n>Math.max(d.far*d.far*.4,board*.035))return false;
+  const wide=Math.max(d.far*.2,Math.sqrt(board)*.04);
+  for(let i=0;i<d.pts.length;i+=2)if(Math.abs((d.pts[i+1]-d.y)*d.ux-(d.pts[i]-d.x)*d.uy)<wide)k++;
+  return k>n*(d.sure?.35:.6);
+}
 /* Where 150 mm straight out from the board points in the picture, worked out from the lined-up board */
 export function outward(H,cx,cy,W){ // H: board mm -> picture px, cx/cy: lens centre in the same px
   const{h,f}=lens(H,cx,cy,W);
