@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { scoreAt, N } from '../js/board.js';
 import { replay, route } from '../js/rules.js';
-import { REF, ap, homog, findBoard } from '../js/vision.js';
+import { REF, ap, homog, findBoard, dartShaped } from '../js/vision.js';
 
 const D = (s, m = 1) => ({ s, m });
 const play = (cfg, ...turns) => replay({ cfg, names: ['A'], turns: turns.map(darts => ({ p: 0, darts })) });
@@ -71,4 +71,24 @@ test('finds a board seen from the side', () => {
 
 test('does not see a board in a plain picture', () => {
   assert.equal(findBoard(new Uint8ClampedArray(320 * 240 * 4).fill(120), 320, 240), null);
+});
+
+// A change in the picture as findDart() describes it: the point at 0,0, the dart running along x and 150 px long.
+const change = (len, sure, ...boxes) => {
+  const pts = [];
+  for (const [x0, y0, x1, y1] of boxes) for (let y = y0; y < y1; y++) for (let x = x0; x < x1; x++) pts.push(x, y);
+  return { x: 0, y: 0, ux: 1, uy: 0, far: 150, len, sure, pts };
+};
+const BOARD = 270000; // pixels, as in the simulated camera
+const dart = [[0, -5, 110, 5], [110, -18, 150, 18]];
+
+test('a dart counts as a dart, even when it pushes others over', () => {
+  assert.equal(dartShaped(change(150, true, ...dart), BOARD), true);
+  assert.equal(dartShaped(change(150, true, ...dart, [20, 40, 130, 52], [110, 55, 150, 75]), BOARD), true);
+});
+
+test('people and a board that has jumped do not count as darts', () => {
+  assert.equal(dartShaped(change(30, false, [0, -60, 14, 60]), BOARD), false, 'edge of a person');
+  assert.equal(dartShaped(change(150, true, [0, -60, 150, 60]), BOARD), false, 'someone standing in the way');
+  assert.equal(dartShaped(change(390, false, ...Array.from({ length: 12 }, (_, i) => [0, i * 30 - 180, 390, i * 30 - 177])), BOARD), false, 'wires all over the board');
 });
