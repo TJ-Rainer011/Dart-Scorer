@@ -40,7 +40,7 @@ function draw(){g.setTransform(1,0,0,1,W/2+__view.x,H/2+__view.y);g.rotate(R(__v
  g.setTransform(1,0,0,1,0,0);
  const im=g.getImageData(0,0,W,H),D=im.data;const{warm,side}=__light;for(let i=0;i<D.length;i+=4){const n=(Math.random()-.5)*35,k=__gain*(1+side*((i/4%W)/W-.5));D[i]=D[i]*k*(1+warm)+n;D[i+1]=D[i+1]*k+n;D[i+2]=D[i+2]*k*(1-warm)+n}g.putImageData(im,0,0)}
 draw();setInterval(draw,100);
-const st=c.captureStream(15);Object.defineProperty(navigator,'mediaDevices',{value:{getUserMedia:async()=>st}});
+Object.defineProperty(navigator,'mediaDevices',{value:{getUserMedia:async()=>c.captureStream(15)}});
 window.__add=(x,y)=>{
  if(__nudge)for(const d of __darts)if(Math.hypot(d.x-x,d.y-y)<45){const a=rnd()*7,k=__nudge/150*(.6+.8*rnd());d.lx+=k*Math.cos(a);d.ly+=k*Math.sin(a)}
  return __darts.push({x,y,lx:(rnd()-.5)*.15,ly:-.05-rnd()*.15,c:['#2f62c9','#e8e8e8','#d8b51c'][__darts.length%3]})};

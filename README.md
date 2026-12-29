@@ -44,6 +44,12 @@ npx playwright install chromium
 npm run test:browser
 ```
 
+To check that it still sees darts after bumps, new light, people in the way or a stopped camera (about a minute):
+
+```
+npm run test:recovery
+```
+
 For a long game with changing light, knocks to the phone, darts that push each other over and people walking past (about 7 minutes):
 
 ```

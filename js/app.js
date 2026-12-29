@@ -1,7 +1,7 @@
 // The page itself: game screens, camera loop, lining up, buttons.
 import { N, RR, name, rad, remap, say, scoreAt, wireGap, DR } from './board.js';
 import { replay, route } from './rules.js';
-import { REF, WL, ap, changed, dartShaped, findBoard, findDart, homog, match, mul, outward, refine, spin, trace, NUM } from './vision.js';
+import { REF, WL, ap, changed, dartShaped, dartsGone, findBoard, findDart, homog, match, mul, outward, refine, spin, trace, NUM } from './vision.js';
 
 const $=i=>document.getElementById(i);
 const esc=s=>String(s).replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
@@ -114,7 +114,7 @@ function search(){
   if(forced){speak('Board lined up');if(!cam.thrown)cam.ready=false}
   // same place, or no better a fit than the place we have: someone only walked past, and may still cover part of the board
   if(!forced&&cam.ready&&(near(S.calib.p,p,.006)||r.s<match(px,w,h,homog(REF,S.calib.p.map(([x,y])=>[x*w,y*h])))+.03)){cam.odd=0;return}
-  const old=cam.ready&&cam.thrown&&cam.empty?{e:cam.empty,inv:cam.inv,w:cam.w,h:cam.h,box:[cam.x0,cam.y0,cam.cw/cam.w,cam.ch/cam.h]}:null;
+  const old=cam.ready&&cam.thrown&&cam.empty?{spot:cam.spot,n:cam.was.length,e:cam.empty,inv:cam.inv,w:cam.w,h:cam.h,box:[cam.x0,cam.y0,cam.cw/cam.w,cam.ch/cam.h]}:null;
   S.calib={p,ar:W/H};save();
   if(!setCalib()){cam.seek=true;return}
   polish();
@@ -122,8 +122,10 @@ function search(){
     const f=grab(),e=new Uint8ClampedArray(f),back=homog(REF.map(([x,y])=>ap(old.o||(old.o=invert(old.inv)),x,y)),REF),mid=q=>ap(homog(REF,q),0,0),m1=mid(was.p),m2=mid(S.calib.p);let to=mul(invert(back),cam.inv);
     // phone has not moved, only the numbers were put right: line the two pictures up directly
     if(Math.hypot((m1[0]-m2[0])*W,(m1[1]-m2[1])*H)<size*.02)to=[cam.cw/cam.w/old.box[2],0,(cam.x0-old.box[0])/old.box[2],0,cam.ch/cam.h/old.box[3],(cam.y0-old.box[1])/old.box[3],0,0,1];
-    for(let y=0;y<cam.h;y++)for(let x=0;x<cam.w;x++){const[a,b]=ap(to,x,y),u=Math.round(a),v=Math.round(b);if(u>=0&&v>=0&&u<old.w&&v<old.h)for(let c=0;c<3;c++)e[(y*cam.w+x)*4+c]=old.e[(v*old.w+u)*4+c]}
-    cam.empty=e;cam.ref=f;cam.anchor=f;cam.warp=true}
+    const spot=new Uint8Array(cam.w*cam.h),stood=Array(old.n).fill(0);
+    for(let y=0;y<cam.h;y++)for(let x=0;x<cam.w;x++){const[a,b]=ap(to,x,y),u=Math.round(a),v=Math.round(b),i=y*cam.w+x,j=v*old.w+u;if(u>=0&&v>=0&&u<old.w&&v<old.h){for(let c=0;c<3;c++)e[i*4+c]=old.e[j*4+c];
+      if(old.spot&&old.spot[j]){spot[i]=old.spot[j];const q=apart(e,f,i);for(let k=0;k<old.n;k++)if(spot[i]>>k&1)stood[k]+=q}}}
+    cam.spot=spot;cam.was=stood;cam.empty=e;cam.ref=f;cam.anchor=f;cam.warp=true}
 }
 const invert=m=>{const[a,b,c,d,e,f,g,h,i]=m,D=a*(e*i-f*h)-b*(d*i-f*g)+c*(d*h-e*g);return[e*i-f*h,c*h-b*i,b*f-c*e,f*g-d*i,a*i-c*g,c*d-a*f,d*h-e*g,b*g-a*h,a*e-b*d].map(v=>v/D)};
 function polish(){ // final fine fit on the sharper close-up
@@ -143,7 +145,7 @@ function setCalib(){
   const to=q.p.map(([x,y])=>[x*W,y*H]),h=homog(REF,to);
   let x0=1e9,y0=1e9,x1=-1e9,y1=-1e9;for(let a=0;a<360;a+=10){const[x,y]=ap(h,235*Math.sin(rad(a)),235*Math.cos(rad(a)));x0=Math.min(x0,x);x1=Math.max(x1,x);y0=Math.min(y0,y);y1=Math.max(y1,y)}
   const far=outward(h,W/2,H/2,Math.max(W,H));
-  for(let a=0;a<360;a+=10){const u=172*Math.sin(rad(a)),v=172*Math.cos(rad(a)),[x,y]=ap(h,u,v),[p,q]=far(u,v);x0=Math.min(x0,x+p);x1=Math.max(x1,x+p);y0=Math.min(y0,y+q);y1=Math.max(y1,y+q)}
+  for(let a=0;a<360;a+=10){const u=226*Math.sin(rad(a)),v=226*Math.cos(rad(a)),[x,y]=ap(h,u,v),[p,q]=far(u,v);x0=Math.min(x0,x+p);x1=Math.max(x1,x+p);y0=Math.min(y0,y+q);y1=Math.max(y1,y+q)}
   x0=Math.max(0,x0);y0=Math.max(0,y0);x1=Math.min(W,x1);y1=Math.min(H,y1);
   const k=Math.min(1,860/Math.max(x1-x0,y1-y0));
   Object.assign(cam,{x0,y0,cw:x1-x0,ch:y1-y0,w:Math.round((x1-x0)*k),h:Math.round((y1-y0)*k)});
@@ -153,10 +155,16 @@ function setCalib(){
   cam.out=outward(homog(REF,to.map(([x,y])=>[(x-x0)*k,(y-y0)*k])),(W/2-x0)*k,(H/2-y0)*k,Math.max(W,H)*k);
   cam.mask=new Uint8Array(cam.w*cam.h);cam.maskN=0;cam.core=null;const[ox,oy]=cam.out(0,0);
   for(let y=0;y<cam.h;y++)for(let x=0;x<cam.w;x++){const[p,r]=ap(cam.inv,x,y);let on=p*p+r*r<228*228;if(on)cam.maskN++;
-    for(let s=.34;!on&&s<1.05;s+=.33){const[u,v]=ap(cam.inv,x-ox*s,y-oy*s);on=u*u+v*v<176*176}if(on)cam.mask[y*cam.w+x]=1}
+    for(let s=.34;!on&&s<1.05;s+=.33){const[u,v]=ap(cam.inv,x-ox*s,y-oy*s);on=u*u+v*v<228*228}if(on)cam.mask[y*cam.w+x]=1}
   resetView();cam.ready=true;return true;
 }
-function resetView(){Object.assign(cam,{ref:null,empty:null,film:[],blocks:null,base:0,usual:[],anchor:null,marks:null,dx:0,dy:0,guess:null,still:0,pull:false,odd:0,shift:0,prior:null,warp:false})}
+function resetView(){Object.assign(cam,{ref:null,empty:null,film:[],blocks:null,base:0,usual:[],anchor:null,marks:null,dx:0,dy:0,guess:null,still:0,pull:false,odd:0,shift:0,prior:null,warp:false,spot:null,was:[],out3:0,unsure:false})}
+const apart=(a,b,i)=>{let v=0;for(let c=0;c<3;c++)v+=Math.abs(a[i*4+c]-b[i*4+c]);return v};
+function mark(d,f){ // remember where this dart is, to see later that it has gone
+  cam.spot=cam.spot||new Uint8Array(cam.w*cam.h);const k=Math.min(7,cam.was.length),bit=1<<k;let v=0;
+  for(let i=0;i<d.pts.length;i+=2){const j=d.pts[i+1]*cam.w+d.pts[i];if(!(cam.spot[j]&bit)){cam.spot[j]|=bit;v+=apart(cam.empty,f,j)}}
+  cam.was[k]=(cam.was[k]||0)+v;
+}
 function grab(){
   const pull=(dx,dy)=>{wx.drawImage(vid,cam.x0+dx*cam.cw/cam.w,cam.y0+dy*cam.ch/cam.h,cam.cw,cam.ch,0,0,cam.w,cam.h);return wx.getImageData(0,0,cam.w,cam.h).data};
   let f=pull(cam.dx||0,cam.dy||0);const w=cam.w,h=cam.h;
@@ -202,13 +210,16 @@ function motion(f){
 const mean=a=>{const o=new Uint8ClampedArray(a[0].length),n=a.length;if(n==4){const[p,q,r,t]=a;for(let i=0;i<o.length;i++)o[i]=(p[i]+q[i]+r[i]+t[i]+2)>>2}else for(let i=0;i<o.length;i++){let v=0;for(let k=0;k<n;k++)v+=a[k][i];o[i]=v/n}return o};
 function tick(){
   if(!cam.on)return;cam.timer=setTimeout(tick,75);
-  if(vid.readyState<2||document.hidden||S.view!='play'||calOpen)return;
-  const now=performance.now();if(now-(cam.shown||0)>220){cam.shown=now;preview()}
+  const now=performance.now();
+  if(document.hidden||S.view!='play'||calOpen){cam.fresh=now;return}
+  wake(now);if(vid.readyState<2)return;
+  if(now-(cam.shown||0)>220){cam.shown=now;preview()}
   if((!cam.ready||cam.seek)&&!cam.manual&&now-(cam.sought||0)>450){search();cam.sought=performance.now();drawStat()}
   if(!cam.ready)return;
   const f=grab();
   if(!cam.anchor){cam.anchor=f;return}
-  const mv=motion(f);if(mv<0)return;cam.mv=mv;
+  const mv=motion(f);if(mv<0)return;cam.mv=mv;cam.fresh=now;
+  if(mv>.2&&!cam.unsure){cam.unsure=true;drawStat()} // most of the picture moved: not ready for a dart until it has been checked
   // what counts as still depends on how much this picture normally wobbles
   cam.usual.push(mv);if(cam.usual.length>40)cam.usual.shift();
   cam.base=[...cam.usual].sort((a,b)=>a-b)[cam.usual.length>>1];
@@ -230,64 +241,116 @@ function look(f){
   const w=cam.w,h=cam.h,min=area()*.0011,side=Math.hypot(...cam.out(0,0)),max=Math.min(area()*.3,Math.max(area()*.085,side*side*.32)); // a dart seen side-on covers more of the picture
   const g=G(),t=cur(),last=replay(g).last;
   const busy=cam.pull||cam.skip||cam.thrown;
-  if(busy&&isEmpty(f,min)){ // darts are all out
+  const clear=busy&&isEmpty(f,min);
+  // darts seen to be gone three looks running, even if something else about the picture is no longer the same
+  if(busy&&!clear&&cam.spot&&dartsGone(cam.empty,f,cam.spot,cam.was,w)&&changed(cam.ref,f,cam.mask,w,h,cam.base>.003).n<(cam.was.some(v=>v)?min:max*.5)&&(cam.was.every(v=>!v)||changed(cam.empty,f,cam.mask,w,h,true).n<max))cam.out3++;
+  else if(cam.was.some(v=>v)||!cam.was.length)cam.out3=0; // once all were seen coming out, a wobble does not start the count again
+  if(clear||cam.out3>2){ // darts are all out
+    if(!clear){follow();cam.anchor=f;cam.marks=null} // the view has changed for good: hold on to the new one
     const go=cam.thrown&&!cam.skip&&t.darts.length&&!last.won;
-    cam.empty=cam.ref=f;cam.prior=null;cam.pull=cam.skip=cam.thrown=cam.warp=false;cam.odd=0;
+    cam.empty=cam.ref=f;cam.prior=cam.spot=null;cam.was=[];cam.out3=0;cam.unsure=false;cam.pull=cam.skip=cam.thrown=cam.warp=false;cam.odd=0;
     if(go)nextTurn();drawStat();return}
   const c=changed(cam.ref,f,cam.mask,w,h,cam.base>.003);
   cam.info=`Board ${Math.round(100*Math.sqrt(cam.maskN/(cam.w*cam.h)*cam.cw*cam.ch/(vid.videoWidth*vid.videoHeight)))}% of the picture, grain ${Math.round(c.grain)}, movement ${(cam.mv*100).toFixed(1)}, change ${c.n} (a dart is ${Math.round(min)} to ${Math.round(max)}).${S.fixes&&S.fixes.length?' Scores you changed: '+S.fixes.join('; ')+'.':''}`;
   if($('info').textContent!=cam.info)$('info').textContent=cam.info;
-  if(c.n<min){follow();cam.guess=null;cam.odd=cam.shift=0;cam.prior=null;cam.ref=f;if(!busy)cam.empty=f;drawStat();return}
+  if(c.n<min){follow();cam.guess=null;cam.unsure=false;cam.odd=cam.shift=0;cam.ref=f;if(cam.prior&&performance.now()-cam.since>15000)cam.prior=null;if(!busy&&!cam.prior)cam.empty=f;drawStat();return}
 
-  if(c.n>max){if(++cam.odd>2)cam.seek=true;drawStat();return}
+  if(c.n>max){ // the phone was moved, someone is in the way, or the light was switched: if it stays like this, carry on from here
+    if(back(f,min))return;
+    if(++cam.odd>2)cam.seek=true;
+    if(cam.odd==1)cam.since=performance.now();if(performance.now()-cam.since>4000)accept(f);
+    drawStat();return}
   cam.odd=0;
-  if(last.done||cam.pull||cam.skip){drawStat();return}
+  if(busy&&pulled(c,f)){cam.pull=true;cam.guess=cam.prior=null;cam.shift=0;cam.ref=f;drawStat();return}
+  if(last.done){if(!busy)cam.ref=cam.empty=f;drawStat();return} // only a finished turn stops the scoring
   const d=findDart(c.out,w,h,(x,y)=>cam.out(...ap(cam.inv,x,y)));
   if(!d)return;
   trace(d,cam.ref,f,w,h,c.grain);
-  if(d.mass<c.n*.3)return notDart(f,min); // lines have moved all over the board: the phone was nudged
+  if(d.mass<c.n*.6)return notDart(f,min); // lines have moved all over the board: the phone was nudged
   if(d.mass<min){cam.ref=f;return}
   if(cam.thrown){ // did something go back to bare board? then a dart was pulled out, not thrown
     let now=0,was=0;for(let i=0;i<d.pts.length;i+=2){const j=(d.pts[i+1]*w+d.pts[i])*4;for(let k=0;k<3;k++){now+=Math.abs(cam.empty[j+k]-f[j+k]);was+=Math.abs(cam.ref[j+k]-f[j+k])}}
-    if(now<was*.55){cam.pull=true;cam.prior=null;cam.ref=f;drawStat();return}}
+    if(now<was*.55&&bared(c.out,f)<.7){cam.pull=true;cam.prior=null;cam.ref=f;drawStat();return}}
   if(!dartShaped(d,area()))return notDart(f,min); // someone in the way, or a knock too big to follow
-  cam.shift=0;cam.prior=null;
+  cam.prior=null;if(cam.shift){cam.shift=0;drawStat()}
   if(!cam.guess||Math.hypot(cam.guess[0]-d.x,cam.guess[1]-d.y)>4){if(!cam.guess)cam.tryN=0;cam.guess=[d.x,d.y];if(++cam.tryN<9)return}
   cam.guess=null;
-  const[x,y]=ap(cam.inv,d.x,d.y),low=!d.sure||wireGap(x,y)<3||Math.hypot(x,y)>172;
-  cam.ref=f;cam.thrown=true;
+  const[x,y]=ap(cam.inv,d.x,d.y),low=!d.sure||wireGap(x,y)<3||Math.hypot(x,y)>226;
+  mark(d,f);cam.ref=f;cam.unsure=false;cam.thrown=true;cam.skip=cam.pull=false;
   putDart({...scoreAt(x,y),x,y,cam:1,low:low?1:0});drawStat();
+}
+/* Is the change as a whole towards bare board (near 0) or away from it (over 1)? */
+function bared(out,f){let now=0,was=1;for(let i=0;i<out.length;i++)if(out[i]){now+=apart(cam.empty,f,i);was+=apart(cam.empty,cam.ref,i)}return now/was}
+/* Which darts have just come out? Forget where those were. The change has to be where darts were, and turn back
+   into bare board taken as a whole: a new dart that pushes an old one over also adds a dart, so that is a throw. */
+function pulled({out,n},f){
+  if(!cam.spot)return false;let any=false,on=0;
+  const s=cam.spot,w=cam.w,near=[0,4,-4,4*w,-4*w,3*w+3,3*w-3,3-3*w,-3*w-3]; // finding the board again leaves these places a little off
+  for(let i=0;i<out.length;i++)if(out[i]&&near.some(o=>s[i+o]))on++;
+  if(on<n*.5||bared(out,f)>.6)return false;
+  cam.was.forEach((v,k)=>{let n=0,hit=0,now=0,then=0;
+    for(let i=0;i<cam.spot.length;i++)if(cam.spot[i]>>k&1){n++;if(out[i])hit++;now+=apart(cam.empty,f,i);then+=apart(cam.empty,cam.ref,i)}
+    // the average of 4 frames can catch a dart half gone: the rest of the change belongs to the same pull
+    if(v?hit>n*.4&&now<then*.6:hit>n*.2&&now<then){cam.was[k]=0;any=true}});
+  return any;
+}
+function back(f,min){ // is it the picture from before someone stood in the way?
+  if(!cam.prior||changed(cam.prior,f,cam.mask,cam.w,cam.h,cam.base>.003).n>=min)return false;
+  cam.ref=f;cam.anchor=cam.hold;cam.marks=null;cam.prior=null;cam.shift=cam.odd=0;drawStat();return true;
 }
 /* Something changed that is no dart. Check where the board is, and give people about 3 seconds to move on before
    taking the new picture as normal. The old one is kept, for when they leave after that. */
 function notDart(f,min){
-  cam.guess=null;
-  if(cam.prior&&changed(cam.prior,f,cam.mask,cam.w,cam.h,cam.base>.003).n<min){cam.ref=f;cam.prior=null;cam.shift=0;return}
+  cam.guess=null;if(back(f,min))return;
   if(++cam.shift%10==1)cam.seek=!cam.manual;
-  if(cam.shift<20)return;
-  cam.shift=0;cam.prior=cam.prior||cam.ref;cam.ref=f;
+  if(cam.shift==1)cam.since=performance.now();if(performance.now()-cam.since>3000)accept(f);drawStat();
+}
+function accept(f){ // hold on to the new view as well: steadying a twisted picture against the old one never comes to rest
+  cam.shift=cam.odd=0;if(!cam.prior){cam.prior=cam.ref;cam.hold=cam.anchor}
+  cam.ref=cam.anchor=f;cam.marks=null;cam.since=performance.now();
 }
 function drawStat(){
   const g=G();if(!g)return;const l=replay(g).last,one=g.names.length<2;let m;
-  if(!cam.ready)m=(cam.tries||0)>12?'Still looking. Get the whole board in the picture, with more light if you can.':'Looking for the board. Get all of it in the picture, from the side is fine.';
-  else if(cam.seek&&(cam.force||cam.tries>1))m=cam.tries>12?'Cannot find the board. Try more light, or tap Line up by hand.':'Finding the board again.';
+  if(cam.stuck)m='The camera has stopped. Starting it again.';
+  else if(!cam.ready)m=(cam.tries||0)>12?'Still looking. Get the whole board in the picture, with more light if you can.':'Looking for the board. Get all of it in the picture, from the side is fine.';
+  else if(cam.seek&&(cam.force||cam.odd>2||cam.tries>1))m=cam.tries>12?'Cannot find the board. Try more light, or tap Line up by hand.':'Finding the board again.';
   else if(!cam.empty)m='Found the board. Waiting for the picture to settle, keep clear of the board.';
   else if(l.won)m='Game over.';
-  else if(cam.skip||cam.pull||l.done)m=one||cam.skip?'Pull your darts out to carry on.':'Pull your darts out for the next player.';
+  else if(cam.unsure||cam.odd||cam.shift)m='Wait a moment. Something has changed, getting a clear view of the board.';
+  else if(l.done)m=one?'Pull your darts out to carry on.':'Pull your darts out for the next player.';
+  else if(cam.skip||cam.pull)m='Throw dart '+(cur().darts.length+1)+(cam.skip?'. Darts still in the board are not counted again.':', or pull the rest out to end the turn.');
   else m='Watching. Throw dart '+(cur().darts.length+1)+'.';
   if(cam.dark&&!l.won)m+=' It is too dark to score well, so put more light on the board.';
   $('stat').textContent=m;
 }
 let lock;
+const stay=async()=>{try{lock=await navigator.wakeLock.request('screen')}catch(e){}};
+const openLens=()=>navigator.mediaDevices.getUserMedia({audio:false,video:{facingMode:{ideal:'environment'},width:{ideal:1920},height:{ideal:1080}}});
+/* A phone may pause the camera after a call, a locked screen or another app. A live picture always has some grain, so the
+   very same picture for 2 seconds means it has stopped: play it again, and if that does not help, open the camera again. */
+function wake(now){
+  if(!cam.ready&&!vid.paused&&vid.readyState>1)cam.fresh=now;
+  const old=now-(cam.fresh||now);if(!cam.fresh)cam.fresh=now;
+  if((old>2000)!=!!cam.stuck){cam.stuck=old>2000;drawStat()}
+  if(!cam.stuck||now-(cam.woken||0)<2000)return;cam.woken=now;
+  vid.play().catch(()=>{});if(old>5000)reopen();
+}
+async function reopen(){
+  if(cam.opening)return;cam.opening=true;const was=cam.stream;
+  try{was.getTracks().forEach(t=>{t.onended=null;t.stop()});const st=await openLens();if(!cam.on||cam.stream!=was)st.getTracks().forEach(t=>t.stop());
+    else{cam.stream=st;st.getVideoTracks()[0].onended=stopCam;vid.srcObject=st;await vid.play();cam.woken=performance.now()+3000}}catch(e){}
+  cam.opening=false;
+}
+document.addEventListener('visibilitychange',()=>{if(!document.hidden&&cam.on){stay();vid.play().catch(()=>{})}});
 async function startCam(){
   $('camGo').disabled=true;
   try{
     if(!navigator.mediaDevices||!navigator.mediaDevices.getUserMedia)throw{name:'NotAllowedError'};
-    const st=await navigator.mediaDevices.getUserMedia({audio:false,video:{facingMode:{ideal:'environment'},width:{ideal:1920},height:{ideal:1080}}});
+    const st=await openLens();
     cam.stream=st;vid.srcObject=st;await vid.play();
     st.getVideoTracks()[0].onended=stopCam;
     cam.on=true;cam.force=false;cam.thrown=cam.skip=cam.manual=cam.ready=false;cam.last=null;cam.tries=0;cam.seek=true;$('camOff').hidden=true;$('camOn').hidden=false;
-    try{lock=await navigator.wakeLock.request('screen')}catch(e){}
+    stay();cam.fresh=0;cam.stuck=false;
     clearTimeout(cam.timer);tick();drawStat();
   }catch(e){
     $('camMsg').textContent=e.name=='NotFoundError'?'No camera was found on this device. You can still score by tapping the board.'

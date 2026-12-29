@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { scoreAt, N } from '../js/board.js';
 import { replay, route } from '../js/rules.js';
-import { REF, ap, homog, findBoard, dartShaped } from '../js/vision.js';
+import { REF, ap, homog, findBoard, dartShaped, dartsGone } from '../js/vision.js';
 
 const D = (s, m = 1) => ({ s, m });
 const play = (cfg, ...turns) => replay({ cfg, names: ['A'], turns: turns.map(darts => ({ p: 0, darts })) });
@@ -91,4 +91,14 @@ test('people and a board that has jumped do not count as darts', () => {
   assert.equal(dartShaped(change(30, false, [0, -60, 14, 60]), BOARD), false, 'edge of a person');
   assert.equal(dartShaped(change(150, true, [0, -60, 150, 60]), BOARD), false, 'someone standing in the way');
   assert.equal(dartShaped(change(390, false, ...Array.from({ length: 12 }, (_, i) => [0, i * 30 - 180, 390, i * 30 - 177])), BOARD), false, 'wires all over the board');
+});
+
+test('darts count as out once their places look like bare board, whatever the light does', () => {
+  const w = 120, h = 90, inDart = i => i % w >= 40 && i % w < 80 && (i / w | 0) >= 40 && (i / w | 0) < 46;
+  const picture = (light, dart) => Uint8ClampedArray.from({ length: w * h * 4 }, (_, j) => (dart && inDart(j >> 2) ? 40 : 200) * light);
+  const spot = Uint8Array.from({ length: w * h }, (_, i) => inDart(i) ? 1 : 0), was = [40 * 6 * 160 * 3], empty = picture(1, false);
+  assert.equal(dartsGone(empty, picture(1, true), spot, was, w), false);
+  assert.equal(dartsGone(empty, picture(.6, true), spot, was, w), false, 'dimmer, dart still in');
+  assert.equal(dartsGone(empty, picture(.6, false), spot, was, w), true, 'dimmer, dart out');
+  assert.equal(dartsGone(empty, picture(1, false), spot, [], w), false, 'no darts to look for');
 });

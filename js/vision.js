@@ -167,6 +167,19 @@ export function trace(d,a,b,w,h,grain){
   if(end>3){d.x-=end*d.ux;d.y-=end*d.uy;d.len+=end}
   d.sure=d.far>45&&d.len>d.far*.72&&d.len<d.far*1.35;return d;
 }
+/* Are the scored darts out? Looks only where they were, and allows for the light on the board right beside them, so a turned
+   board, a moved lamp or a dart that was never seen does not matter. spot: per pixel, one bit for each dart; was: how much
+   each dart stood out from the empty board; w: width of the picture. */
+export function dartsGone(empty,f,spot,was,w){
+  if(!was.length)return false;const h=spot.length/w;
+  return was.every((stood,k)=>{
+    if(!stood)return true; // already seen coming out
+    let x0=w,x1=0,y0=h,y1=0;for(let i=0;i<spot.length;i++)if(spot[i]>>k&1){const x=i%w,y=(i/w)|0;if(x<x0)x0=x;if(x>x1)x1=x;if(y<y0)y0=y;if(y>y1)y1=y}
+    x0=Math.max(0,x0-15);y0=Math.max(0,y0-15);x1=Math.min(w-1,x1+15);y1=Math.min(h-1,y1+15);
+    const g=[0,1,2].map(c=>{const q=[];for(let y=y0;y<=y1;y+=3)for(let x=x0;x<=x1;x+=3){const i=y*w+x;if(!spot[i]&&empty[i*4+c]>25)q.push(f[i*4+c]/empty[i*4+c])}q.sort((a,b)=>a-b);return q.length>20?q[q.length>>1]:1});
+    let now=0;for(let y=y0;y<=y1;y++)for(let x=x0;x<=x1;x++){const i=y*w+x;if(spot[i]>>k&1)for(let c=0;c<3;c++)now+=Math.abs(empty[i*4+c]*g[c]-f[i*4+c])}
+    return now<stood*.45});
+}
 /* Is the change a dart at all? A dart's pixels lie along its own line, for about the length a dart shows from here.
    A person in the way, or a board that has jumped, is the wrong length, too big, or spread too wide. The limits leave room
    for neighbours pushed over by the dart, which add their old and new places. board: pixels the board covers. */
