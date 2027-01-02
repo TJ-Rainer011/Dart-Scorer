@@ -1,7 +1,8 @@
 // The page itself: game screens, camera loop, lining up, buttons.
 import { N, RR, name, rad, remap, say, scoreAt, wireGap, DR } from './board.js';
 import { replay, route } from './rules.js';
-import { REF, WL, ap, changed, dartShaped, dartsGone, findBoard, findDart, homog, match, mul, outward, refine, spin, trace, NUM } from './vision.js';
+import { isGuest, pack, played, same, stats, unpack } from './stats.js';
+import { REF, WL, ap, bareAt, barer, changed, dartArea, dartShaped, dartsGone, findBoard, findDart, homog, match, mul, outward, refine, spin, trace, NUM } from './vision.js';
 
 const $=i=>document.getElementById(i);
 const esc=s=>String(s).replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
@@ -20,9 +21,16 @@ const bsvg=$('bd').firstChild;
 
 /* ---------- saved state ---------- */
 const KEY='darts-v1';
-let S={cfg:{mode:'x01',start:501,dout:true,din:false,cbull:true,cskip:false,names:['Player 1','Player 2'],voice:true},game:null,view:'setup',calib:null};
+let S={cfg:{mode:'x01',start:501,dout:true,din:false,cbull:true,cskip:false,names:['Player 1','Player 2'],voice:true},game:null,view:'setup',calib:null,people:[],past:[]};
 const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}};
 try{const o=JSON.parse(localStorage.getItem(KEY));if(o&&o.cfg)S={...S,...o,cfg:{...S.cfg,...o.cfg}}}catch(e){}
+function tidy(){ // saves from before there were player profiles: the names typed in then become the first profiles
+  S.people=Array.isArray(S.people)?S.people:[];S.past=Array.isArray(S.past)?S.past:[];
+  S.cfg.names=S.cfg.names.map((n,i)=>n.trim()||'Player '+(i+1));
+  for(const n of[...S.cfg.names,...(S.game?S.game.names:[])])meet(n);
+}
+function meet(n){n=n.trim();if(n&&!isGuest(n)&&!S.people.some(p=>same(p,n)))S.people.push(n)}
+tidy();
 
 /* ---------- playing ---------- */
 let fix=null; // the dart being corrected: {t: turn, i: dart, m: ring}
@@ -34,7 +42,10 @@ function putDart(d){
   {
     if(replay(G()).last.done)return false;
     t.darts.push(d);const r=replay(G()).last;
-    speak(say(d)+(r.won?`. Game shot, ${G().names[t.p]}`:r.bust?'. Bust':r.done&&G().cfg.mode=='x01'?`. ${r.total} scored`:''));
+    speak(say(d)+(r.won?`. Game shot, ${G().names[t.p]}`:r.bust?'. Bust':r.done&&G().cfg.mode=='x01'?r.total==180?'. One hundred and eighty!':`. ${r.total} scored`:''));
+    if(r.won)cheer(G().names[t.p],'wins the game!',60);
+    else if(r.done&&!r.bust&&G().cfg.mode=='x01'&&r.total>=100)cheer(r.total,r.total==180?'Maximum!':r.total>=140?'Brilliant darts':'Ton up',r.total==180?60:24);
+    else if(d.s==25&&d.m==2)cheer('Bull','Right in the middle',12);
   }
   save();draw();return true;
 }
@@ -52,13 +63,16 @@ function undo(){
   else if(g.turns.length>1){g.turns.pop();const t=cur();while(t.darts.length&&t.darts[t.darts.length-1].auto)t.darts.pop();t.darts.pop()}
   save();draw();
 }
+/* Keep a game for the statistics once it is left. The oldest go first if there are ever more than 1000. */
+function file(){const g=S.game;if(g&&played(g)){S.past.push(pack(g,Date.now()));S.past=S.past.slice(-1000)}S.game=null}
 function newGame(names,cfg){
+  file();names.forEach(meet);
   S.game={cfg:{...cfg},names,turns:[{p:0,darts:[]}]};S.view='play';save();show();
 }
 
 /* ---------- drawing the page ---------- */
 function show(){
-  const p=S.view=='play'&&S.game;$('setup').hidden=!!p;$('play').hidden=!p;p?draw():drawSetup();scrollTo(0,0);
+  const p=S.view=='play'&&S.game,s=S.view=='stats';$('setup').hidden=!!p||s;$('play').hidden=!p;$('stats').hidden=!s;p?draw():s?drawStats():drawSetup();scrollTo(0,0);
 }
 function drawSetup(){
   const c=S.cfg;
@@ -66,8 +80,62 @@ function drawSetup(){
   $('optX').hidden=c.mode!='x01';$('optC').hidden=c.mode!='clock';
   $('starts').innerHTML=[1,2,3,4,5,6,7,8,9].map(i=>`<button id="s${i}" data-s="${i}01" aria-pressed="${c.start==i*100+1}">${i}01</button>`).join('');
   for(const k of['dout','din','cbull','cskip'])$(k).checked=c[k];
-  $('players').innerHTML=c.names.map((n,i)=>`<div class="pl"><input id="pn${i}" data-i="${i}" maxlength="18" autocomplete="off" aria-label="Name of player ${i+1}" value="${esc(n)}">${c.names.length>1?`<button data-rm="${i}" aria-label="Remove ${esc(n)}">Remove</button>`:''}</div>`).join('');
+  $('players').innerHTML=c.names.map((n,i)=>`<div class="pl"><span class="face" style="--c:${tint(n)}" aria-hidden="true">${isGuest(n)?i+1:esc(n.trim()[0].toUpperCase())}</span><select id="pn${i}" data-i="${i}" aria-label="Player ${i+1}">${
+    (isGuest(n)?'':`<option value="${guest(i)}">Guest (no stats)</option>`)+(isGuest(n)?`<option selected value="${esc(n)}">${esc(n)}, a guest</option>`:'')
+    +S.people.map(p=>`<option value="${esc(p)}"${same(p,n)?' selected':c.names.some(q=>same(p,q))?' disabled':''}>${esc(p)}</option>`).join('')}<option value="+">Add a new player…</option></select>${c.names.length>1?`<button data-rm="${i}" aria-label="Remove ${esc(n)}">Remove</button>`:''}</div>`).join('');
   $('addP').hidden=c.names.length>=8;$('resume').hidden=!S.game;
+}
+const guest=i=>{let k=i+1;while(S.cfg.names.some((n,j)=>j!=i&&same(n,'Player '+k)))k++;return'Player '+k};
+const tint=n=>`hsl(${[...n.trim().toLowerCase()].reduce((t,c)=>(t*31+c.charCodeAt(0))%360,7)} 55% 72%)`;
+
+/* ---------- statistics ---------- */
+let seen=null; // whose page is open, or null for everybody
+function drawStats(){
+  const games=S.past.map(unpack);if(S.game&&played(S.game))games.push(S.game);
+  const all=stats(games,S.people).sort((a,b)=>b.average-a.average||b.wins-a.wins),s=seen&&all.find(p=>same(p.name,seen)),f=v=>v.toFixed(1);
+  $('stT').textContent=s?s.name:'Players';$('stBack').textContent=s?'All players':'Back';
+  if(!s){
+    $('stB').innerHTML=all.length?`<ol id="table">${all.map((p,i)=>`<li><button data-who="${esc(p.name)}"><span class="face" style="--c:${tint(p.name)}" aria-hidden="true">${esc(p.name[0].toUpperCase())}</span><span class="nm">${esc(p.name)}<small>${p.games?`${p.games} game${p.games==1?'':'s'}, ${p.wins} won`:'No games yet'}</small></span><span class="av"><b>${p.darts?f(p.average):'–'}</b><small>average</small></span></button></li>`).join('')}</ol>`
+      :'<p class="soft">Nobody here yet. Add a player and their numbers build up as they play.</p>';
+    $('stB').innerHTML+='<button id="stAdd">Add a player</button>';return}
+  const box=(v,l,big)=>`<div${big?' class="wide"':''}><dt>${l}</dt><dd>${v}</dd></div>`,top=Math.max(...s.recent,1);
+  $('stB').innerHTML=s.games?`<dl class="nums">${box(s.darts?f(s.average):'–','Three-dart average',1)}${box(s.s180,'180s',1)}${box(s.t20,'Treble 20s',1)}</dl>
+    ${s.recent.length>1?`<h2>Last ${s.recent.length} games</h2><div class="bars" role="img" aria-label="Average in each game, oldest first: ${s.recent.map(f).join(', ')}">${s.recent.map(v=>`<div><span>${Math.round(v)}</span><i style="height:${Math.max(4,v/top*100)}%"></i></div>`).join('')}</div>`:''}
+    <h2>Games</h2><dl class="nums">${box(s.games,'Played')}${box(s.wins,'Won')}${box(Math.round(s.wins/s.games*100)+'%','Win rate')}</dl>
+    <h2>Scoring</h2><dl class="nums">${box(s.best||'–','Best turn')}${box(s.firstDarts?f(s.firstNine):'–','First 9 average')}${box(s.finish||'–','Highest finish')}${box(s.s100,'100 to 139')}${box(s.s140,'140 to 179')}${box(s.fewest||'–','Fewest darts, 501')}</dl>
+    <h2>Darts</h2><dl class="nums">${box(s.trebles,'Trebles')}${box(s.doubles,'Doubles')}${box(s.bulls,'Bulls')}${box(s.outer,'Outer 25s')}${box(s.misses,'Misses')}${box(s.favourite?s.favourite==25?'Bull':s.favourite:'–','Most hit')}</dl>
+    ${s.clockWins?`<h2>Round the clock</h2><dl class="nums">${box(s.clockWins,'Won')}${box(s.clockBest,'Fewest darts')}</dl>`:''}`
+    :'<p class="soft">No games yet. Pick this player when you start a game and the numbers show up here.</p>';
+  $('stB').innerHTML+='<div class="row"><button id="stName">Change name</button><button id="stDel">Delete player</button></div>';
+}
+/* One small window for adding and renaming: says what is wrong instead of closing */
+let asked=null;
+function askName(title,was,done){asked={was,done};$('nmT').textContent=title;$('nmI').value=was||'';$('nmE').textContent='';$('nm').showModal();$('nmI').focus()}
+$('nmF').onsubmit=e=>{e.preventDefault();const n=$('nmI').value.trim().replace(/\s+/g,' '),{was,done}=asked;
+  const bad=!n?'Type a name first.':isGuest(n)||n=='+'?'Pick a real name, that one is for guests.':S.people.some(p=>same(p,n)&&!(was&&same(p,was)))?`${n} is already a player.`:'';
+  $('nmE').textContent=bad;if(bad)return;$('nm').close();done(n)};
+$('nmX').onclick=()=>{$('nm').close();if(S.view=='setup')drawSetup()};
+$('nm').onclose=()=>{if(S.view=='setup')drawSetup()}; // puts the list back to who was chosen
+function rename(a,b){
+  const f=l=>l.map(n=>same(n,a)?b:n);S.people=f(S.people);S.cfg.names=f(S.cfg.names);S.past.forEach(g=>g.names=f(g.names));if(S.game)S.game.names=f(S.game.names);seen=b;save();show();
+}
+$('stB').onclick=e=>{const b=e.target.closest('button');if(!b)return;
+  if(b.dataset.who){seen=b.dataset.who;show()}
+  else if(b.id=='stAdd')askName('New player','',n=>{S.people.push(n);save();show()});
+  else if(b.id=='stName')askName('Change name',seen,n=>rename(seen,n));
+  else if(b.id=='stDel'){$('delT').textContent=`Delete ${seen}?`;$('del').showModal()}};
+$('delN').onclick=()=>$('del').close();
+$('delY').onclick=()=>{$('del').close(); // their past games stay, as a guest's, so that other players keep theirs
+  const f=l=>l.map((n,i)=>same(n,seen)?'Player '+(i+1):n);S.people=S.people.filter(p=>!same(p,seen));S.cfg.names=S.cfg.names.map((n,i)=>same(n,seen)?guest(i):n);S.past.forEach(g=>g.names=f(g.names));if(S.game)S.game.names=f(S.game.names);seen=null;save();show()};
+$('stBack').onclick=()=>{if(seen)seen=null;else S.view='setup';save();show()};
+$('toStats').onclick=()=>{seen=null;S.view='stats';save();show()};
+
+/* ---------- a bit of fun ---------- */
+let cheering=0;
+function cheer(big,small,bits){
+  const c=$('cheer');clearTimeout(cheering);
+  c.innerHTML=`<div class="say"><b>${esc(big)}</b><span>${esc(small)}</span></div>`+Array.from({length:bits},(_,i)=>`<i style="left:${Math.random()*100}%;--d:${(Math.random()*.5).toFixed(2)}s;--r:${Math.round(Math.random()*720-360)}deg;--x:${Math.round(Math.random()*120-60)}px;background:${['#e5383b','#f1e3bf','#1c8a55','#ffd34d'][i%4]}"></i>`).join('');
+  c.hidden=false;cheering=setTimeout(()=>{c.hidden=true;c.innerHTML=''},2600);
 }
 function draw(){
   const g=G(),c=g.cfg,t=cur(),{P,last}=replay(g),p=P[t.p],x=c.mode=='x01';
@@ -76,7 +144,7 @@ function draw(){
   $('voice').textContent=S.cfg.voice?'Voice on':'Voice off';
   $('who').textContent=g.names[t.p];$('big').textContent=x?p.left:tgt(p);
   const togo=3-t.darts.length;let m='';
-  if(last.won)m='Wins the game!';
+  if(last.won)m=`Wins the game in ${p.n} darts!`+(x?` Average ${(p.pts/p.n*3).toFixed(1)}`:'');
   else if(last.bust)m='Bust. Score goes back to '+p.left;
   else if(x&&!p.inn)m='Needs a double to start';
   else if(x&&togo>0&&p.left<=170){const r=route(p.left,togo,c.dout);m=r?'Finish: '+r:''}
@@ -86,7 +154,7 @@ function draw(){
   $('chips').innerHTML=[0,1,2].map(i=>{const d=t.darts[i];return`<button id="d${i}" data-d="${i}" class="${d?'':'no'}${d&&d.low?' low':''}" ${d?'':'disabled'} aria-label="Dart ${i+1}${d?', '+name(d)+', tap to correct':', not thrown'}">${d?name(d)+(d.low?'?':''):i+1}</button>`}).join('')+`<div class="num" id="tot">${x?last.total:''}</div>`;
   bsvg.querySelector('.hits').innerHTML=t.darts.map((d,i)=>{if(d.x==null)return'';const r=Math.hypot(d.x,d.y)||1,k=Math.min(remap(r,RR,DR),196)/r;return`<g transform="translate(${(d.x*k).toFixed(1)} ${(d.y*k).toFixed(1)})"><circle r="9" fill="#fff" stroke="#14110c" stroke-width="2.5"/><text font-size="13" font-weight="700" text-anchor="middle" dominant-baseline="central" fill="#14110c">${i+1}</text></g>`}).join('');
   $('hint').textContent=t.darts.some(d=>d.low)?'A ? means the camera was not sure. Tap that score to change it.':'Wrong score? Tap it to change it. Tap the board to add a dart by hand.';
-  $('undo').disabled=!t.darts.length&&g.turns.length<2;
+  $('play').classList.toggle('won',last.won);$('undo').disabled=!t.darts.length&&g.turns.length<2;
   $('miss').disabled=last.done;
   const b=g.turns[g.turns.length-2];$('prev').hidden=!b;
   if(b)$('prev').innerHTML=`<span>Last turn, ${esc(g.names[b.p])}</span>`+b.darts.map((d,i)=>`<button id="l${i}" data-l="${i}" aria-label="${name(d)}, tap to change">${name(d)}</button>`).join('');
@@ -226,10 +294,31 @@ function tick(){
   if(mv<Math.max(.004,Math.min(.06,cam.base*2.2+.003)))cam.still++;else{cam.still=0;cam.film=[]}
   cam.film.push(f);if(cam.film.length>4)cam.film.shift();
   if(cam.film.length<4||cam.still<3)return;
-  if(!cam.empty){cam.empty=cam.ref=mean(cam.film);drawStat();return}
+  if(!cam.empty){begin(mean(cam.film));drawStat();return}
   if(cam.still%2==0)return;
   look(mean(cam.film));
 }
+/* The first settled picture after starting the camera, lining up again or reloading the page. There may be darts in it already:
+   look where this turn's darts landed. Any still there are covered up with the board's own colours, to get the empty board. */
+function begin(f){
+  const t=cur(),last=replay(G()).last,w=cam.w,H=invert(cam.inv),e=new Uint8ClampedArray(f),all=[];
+  cam.ref=f;cam.thrown=cam.skip=cam.pull=false;cam.spot=null;cam.was=[];
+  const known=last.won?[]:t.darts.map(d=>d.at||(d.cam&&[d.x,d.y])).filter(Boolean);
+  for(const[X,Y]of known){
+    let best=null;
+    for(let lean=-28;lean<=28;lean+=4){const pts=[];let v=0,k=0;const a=dartArea(H,cam.out,X,Y,w,cam.h,lean);
+    for(let i=0;i<a.length;i+=2){const q=bareAt(f,w,cam.h,cam.inv,H,a[i],a[i+1]),j=(a[i+1]*w+a[i])*4;if(!q)continue;pts.push(a[i],a[i+1],...q);
+      const[bx,by]=ap(cam.inv,a[i],a[i+1]);if(bx*bx+by*by>168*168)continue;k++; // the numbers do not repeat, so judge on the beds alone
+      v+=Math.abs(f[j]-q[0])+Math.abs(f[j+1]-q[1])+Math.abs(f[j+2]-q[2])}
+    if(k>60&&(!best||v/k>best.v))best={pts,v:v/k}}
+    if(best)all.push({...best,here:best.v>IN});
+  }
+  for(const d of all)if(d.here){for(let i=0;i<d.pts.length;i+=5)e.set(d.pts.slice(i+2,i+5),(d.pts[i+1]*w+d.pts[i])*4)}
+  cam.empty=e;
+  for(const d of all)if(d.here){const p=[];for(let i=0;i<d.pts.length;i+=5)p.push(d.pts[i],d.pts[i+1]);mark({pts:p},f);cam.thrown=true}
+  if(all.length&&!cam.thrown)nextTurn(); // they were taken out in the meantime
+}
+const IN=30; // darts that are in measure 37 to 160, bare board 11 to 23: how far from bare board, in red, green and blue together, before a dart must be there
 function isEmpty(f,min){
   if(!cam.warp)return changed(cam.empty,f,cam.mask,cam.w,cam.h,cam.base>.003).n<min;
   // a carried-over picture never lines up perfectly, so compare only the middles of the beds, away from every wire
@@ -262,7 +351,13 @@ function look(f){
     drawStat();return}
   cam.odd=0;
   if(busy&&pulled(c,f)){cam.pull=true;cam.guess=cam.prior=null;cam.shift=0;cam.ref=f;drawStat();return}
-  if(last.done){if(!busy)cam.ref=cam.empty=f;drawStat();return} // only a finished turn stops the scoring
+  const bare=barer(cam.ref,f,c.out,c.n,w,h,cam.inv,invert(cam.inv));
+  if(bare!=null&&bare<.5){ // a dart came out that the camera never saw go in
+    if(busy&&cam.spot){const H=invert(cam.inv),off=(p,i)=>{const q=bareAt(p,w,h,cam.inv,H,i%w,(i/w)|0);return q?Math.abs(p[i*4]-q[0])+Math.abs(p[i*4+1]-q[1])+Math.abs(p[i*4+2]-q[2]):0};
+      cam.was.forEach((v,k)=>{let now=0,then=1;for(let i=0;i<cam.spot.length;i++)if(cam.spot[i]>>k&1){now+=off(f,i);then+=off(cam.ref,i)}if(v&&now<then*.6)cam.was[k]=0})}
+    cam.guess=cam.prior=null;cam.shift=0;cam.ref=f;if(busy)cam.pull=true;else{cam.empty=f;if(t.darts.length&&!last.won)nextTurn()}
+    drawStat();return}
+  if(last.done&&(busy||last.won)){if(!busy)cam.ref=cam.empty=f;drawStat();return} // only a finished turn stops the scoring
   const d=findDart(c.out,w,h,(x,y)=>cam.out(...ap(cam.inv,x,y)));
   if(!d)return;
   trace(d,cam.ref,f,w,h,c.grain);
@@ -273,6 +368,7 @@ function look(f){
     if(now<was*.55&&bared(c.out,f)<.7){cam.pull=true;cam.prior=null;cam.ref=f;drawStat();return}}
   if(!dartShaped(d,area()))return notDart(f,min); // someone in the way, or a knock too big to follow
   cam.prior=null;if(cam.shift){cam.shift=0;drawStat()}
+  if(last.done){nextTurn();return} // scored by hand and pulled while the camera was off: this dart is the next player's
   if(!cam.guess||Math.hypot(cam.guess[0]-d.x,cam.guess[1]-d.y)>4){if(!cam.guess)cam.tryN=0;cam.guess=[d.x,d.y];if(++cam.tryN<9)return}
   cam.guess=null;
   const[x,y]=ap(cam.inv,d.x,d.y),low=!d.sure||wireGap(x,y)<3||Math.hypot(x,y)>226;
@@ -360,7 +456,7 @@ async function startCam(){
   $('camGo').disabled=false;
 }
 function stopCam(){
-  cam.on=cam.ready=false;clearTimeout(cam.timer);if(cam.stream)cam.stream.getTracks().forEach(t=>t.stop());vid.srcObject=null;
+  cam.on=cam.ready=false;$('stat').textContent='';clearTimeout(cam.timer);if(cam.stream)cam.stream.getTracks().forEach(t=>t.stop());vid.srcObject=null;
   try{lock&&lock.release()}catch(e){}closeCal();$('camOff').hidden=false;$('camOn').hidden=true;
 }
 vid.addEventListener('resize',()=>{if(cam.on){cam.ready=false;cam.manual=false;cam.last=null;cam.seek=true;drawGrid()}});
@@ -434,7 +530,7 @@ function drawFix(){
 }
 function setFix(d){
   const g=G(),t=g.turns[fix.t],o=t&&t.darts[fix.i];$('fix').close();if(!o)return;
-  if(d){if(o.cam)S.fixes=[...(S.fixes||[]),`${name(o)} to ${name(d)} at ${Math.round(o.x)},${Math.round(o.y)}`].slice(-8);t.darts[fix.i]=d}else t.darts.splice(fix.i,1);
+  if(d){const at=o.at||(o.cam&&[o.x,o.y]);if(at)d.at=at;if(o.cam)S.fixes=[...(S.fixes||[]),`${name(o)} to ${name(d)} at ${Math.round(o.x)},${Math.round(o.y)}`].slice(-8);t.darts[fix.i]=d}else t.darts.splice(fix.i,1);
   // a corrected dart can win the game on an earlier turn: anything after it no longer counts
   const w=replay({...g,turns:g.turns.slice(0,fix.t+1)}).last;if(w.won)g.turns.length=fix.t+1;
   const p=replay(g).P[t.p];speak(d?say(d)+(g.cfg.mode=='x01'?`, ${p.left} left`:''):'dart removed');fix=null;save();draw();
@@ -449,12 +545,13 @@ $('resume').onclick=()=>{S.view='play';save();show()};
 $('modes').onclick=e=>{const b=e.target.closest('button');if(b){S.cfg.mode=b.dataset.mode;save();drawSetup()}};
 $('starts').onclick=e=>{const b=e.target.closest('button');if(b){S.cfg.start=+b.dataset.s;save();drawSetup()}};
 for(const k of['dout','din','cbull','cskip'])$(k).onchange=e=>{S.cfg[k]=e.target.checked;save()};
-$('players').oninput=e=>{S.cfg.names[e.target.dataset.i]=e.target.value;save()};
+$('players').onchange=e=>{const i=+e.target.dataset.i,v=e.target.value,set=n=>{S.cfg.names[i]=n;save();drawSetup()};
+  if(v=='+')askName('New player','',n=>{S.people.push(n);set(n)});else set(v)};
 $('players').onclick=e=>{const b=e.target.closest('[data-rm]');if(b){S.cfg.names.splice(b.dataset.rm,1);save();drawSetup()}};
-$('addP').onclick=()=>{S.cfg.names.push('Player '+(S.cfg.names.length+1));save();drawSetup()};
+$('addP').onclick=()=>{let k=S.cfg.names.length+1;while(S.cfg.names.some(n=>same(n,'Player '+k)))k++;S.cfg.names.push('Player '+k);save();drawSetup()};
 $('start').onclick=()=>{if(cam.on&&cam.thrown)cam.skip=true;newGame(S.cfg.names.map((n,i)=>n.trim()||'Player '+(i+1)),S.cfg)};
 
 const hot=window.claude&&window.claude.hot;
 if(hot&&hot.snapshot)hot.snapshot(()=>S);
-const boot=d=>{if(d&&d.cfg)S=d;show()};
+const boot=d=>{if(d&&d.cfg){S=d;tidy()}show()};
 hot&&hot.ready?hot.ready(boot):boot(hot&&hot.data);

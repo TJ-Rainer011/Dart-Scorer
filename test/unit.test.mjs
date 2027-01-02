@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { scoreAt, N } from '../js/board.js';
 import { replay, route } from '../js/rules.js';
+import { stats, pack, unpack, isGuest } from '../js/stats.js';
 import { REF, ap, homog, findBoard, dartShaped, dartsGone } from '../js/vision.js';
 
 const D = (s, m = 1) => ({ s, m });
@@ -101,4 +102,26 @@ test('darts count as out once their places look like bare board, whatever the li
   assert.equal(dartsGone(empty, picture(.6, true), spot, was, w), false, 'dimmer, dart still in');
   assert.equal(dartsGone(empty, picture(.6, false), spot, was, w), true, 'dimmer, dart out');
   assert.equal(dartsGone(empty, picture(1, false), spot, [], w), false, 'no darts to look for');
+});
+
+test('statistics add up over games, and survive being packed', () => {
+  const T20 = D(20, 3), miss = D(0, 0), g = (names, ...turns) => ({ cfg: { ...x01, start: 501 }, names, turns: turns.map(([p, ...darts]) => ({ p, darts })) });
+  const one = g(['Ann', 'Player 2'], [0, T20, T20, T20], [1, D(1), D(1), D(1)], [0, T20, T20, T20], [1, D(5)], [0, T20, D(19, 3), D(12, 2)]); // nine darts
+  const two = g(['Bob', 'ann '], [0, D(25, 2), miss, { ...miss, auto: 1 }], [1, D(20), D(20, 2), T20]);
+  const [a, b, c] = stats([one, two].map(x => unpack(JSON.parse(JSON.stringify(pack(x, 1))))), ['Ann', 'Bob', 'Cat']);
+  assert.deepEqual([a.games, a.wins, a.darts, a.points, a.s180, a.s100, a.t20, a.trebles, a.doubles], [2, 1, 12, 621, 2, 1, 8, 9, 2]);
+  assert.deepEqual([a.best, a.finish, a.fewest, a.favourite, a.misses], [180, 141, 9, 20, 0]);
+  assert.equal(a.average.toFixed(2), '155.25');
+  assert.deepEqual([b.games, b.wins, b.bulls, b.misses, b.best], [1, 0, 1, 1, 50]); // the miss the app filled in is not theirs
+  assert.deepEqual([c.games, c.average], [0, 0]);
+});
+
+test('a bust scores nothing but counts as three darts', () => {
+  const [a] = stats([{ cfg: x01, names: ['Ann'], turns: [{ p: 0, darts: [D(20, 3), D(20, 3)] }, { p: 0, darts: [D(20)] }] }], ['Ann']);
+  assert.deepEqual([a.darts, a.points, a.best], [4, 20, 20]);
+});
+
+test('names a new game starts with are guests', () => {
+  assert.equal(isGuest('Player 3'), true);
+  assert.equal(isGuest('Playera'), false);
 });

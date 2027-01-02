@@ -1,6 +1,6 @@
 # Darts camera scorer
 
-A web page that watches a real dartboard through a phone camera and keeps score. Plays 101 to 901 and round the clock with up to 8 players. No build step and nothing to install to run it.
+A web page that watches a real dartboard through a phone camera and keeps score. Plays 101 to 901 and round the clock with up to 8 players, and keeps statistics for each of them. No build step and nothing to install to run it.
 
 ## Run it
 
@@ -25,8 +25,10 @@ Once hosted, it needs no Claude account.
 | `index.html`, `css/style.css` | The page and its look |
 | `js/board.js` | Board measurements in mm, and which bed a point is in |
 | `js/rules.js` | Scoring, busts, round the clock, finish hints |
+| `js/stats.js` | Player statistics, worked out from past games |
 | `js/vision.js` | Finds the board and the darts in camera pixels |
 | `js/app.js` | Screens, camera loop, lining up, buttons |
+| `manifest.json`, `icons/` | Name and icon on the home screen |
 | `serve.mjs` | Local web server |
 | `test/` | Tests, and a simulated camera |
 
@@ -44,7 +46,13 @@ npx playwright install chromium
 npm run test:browser
 ```
 
-To check that it still sees darts after bumps, new light, people in the way or a stopped camera (about a minute):
+For players, statistics and the screens (a few seconds):
+
+```
+npm run test:players
+```
+
+To check that it still sees darts after bumps, new light, people in the way or a stopped or restarted camera (about 2 minutes):
 
 ```
 npm run test:recovery

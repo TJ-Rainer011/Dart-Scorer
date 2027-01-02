@@ -1,5 +1,5 @@
 // Things that could leave the app blind: after each one it must still see the next dart, and score no other.
-// Takes about a minute. ONLY=lampMoved,twist runs just those, JOBS=2 runs fewer at once.
+// Takes about 2 minutes. ONLY=lampMoved,twist runs just those, JOBS=2 runs fewer at once.
 import assert from 'node:assert/strict';
 import { chromium } from 'playwright';
 import { server } from '../serve.mjs';
@@ -35,6 +35,18 @@ const cases = {
   unseenDart: { n: 1, turn: 2, do: async p => { await p.run(() => { __light.side = .9; }); await sleep(1500); await p.run(() => { __add(-20, 75); }); await p.ready(); await p.dart(0); await p.pull(); } },
   videoPaused: { n: 0, turn: 1, do: async p => { await p.run(() => document.getElementById('vid').pause()); await sleep(2500); } },
   cameraStopped: { n: 0, turn: 1, do: async p => { await p.run(() => document.getElementById('vid').srcObject.getVideoTracks()[0].stop()); await sleep(7000); } },
+  // the camera is stopped and started again, or the page is closed and opened again, in the middle of a game
+  restartBoardEmpty: { n: 0, turn: 1, do: async p => { await p.stop(); await p.start(); } },
+  restartDartIn: { n: 2, turn: 2, do: async p => { await p.dart(0); await p.stop(); await p.start(); await p.dart(1); await p.pull(); } },
+  restartDartInThenPull: { n: 1, turn: 2, do: async p => { await p.dart(0); await p.stop(); await p.start(); await p.pull(); } },
+  restartDartTakenOut: { n: 1, turn: 2, do: async p => { await p.dart(0); await p.stop(); await p.run(() => { __darts.length = 0; }); await p.start(); } },
+  restartTurnOver: { n: 3, turn: 2, do: async p => { for (const i of [0, 1, 2]) await p.dart(i); await p.stop(); await p.start(); await p.pull(); } },
+  restartTurnOverTakenOut: { n: 3, turn: 2, do: async p => { for (const i of [0, 1, 2]) await p.dart(i); await p.stop(); await p.run(() => { __darts.length = 0; }); await p.start(); } },
+  restartPhoneMoved: { n: 3, turn: 2, do: async p => { for (const i of [0, 1, 2]) await p.dart(i); await p.stop(); await p.run(() => __knock(40, -25, 2)); await p.start(); await p.pull(); } },
+  restartDarker: { n: 3, turn: 2, do: async p => { for (const i of [0, 1, 2]) await p.dart(i); await p.stop(); await p.run(() => { __gain = .6; __light.side = .4; }); await p.start(); await p.pull(); } },
+  restartUnknownDart: { n: 0, turn: 1, do: async p => { await p.stop(); await p.run(() => { __add(-20, 75); }); await p.start(); await p.pull(); } },
+  restartScoredByHand: { n: 0, turn: 2, do: async p => { await p.stop(); for (let i = 0; i < 3; i++) { await p.click('#miss'); } await p.run(() => { __add(-20, 75); __add(60, -40); }); await p.start(); await p.pull(); } },
+  pageReloaded: { n: 3, turn: 2, do: async p => { for (const i of [0, 1, 2]) await p.dart(i); await p.reload(); await p.start(); await p.pull(); } },
   missAbove: { n: 0, turn: 1, at: [0, -196], miss: true, do: async () => {} },
   missLeft: { n: 0, turn: 1, at: [-205, 30], miss: true, do: async () => {} },
   missRight: { n: 0, turn: 1, at: [205, 40], miss: true, do: async () => {} },
@@ -65,6 +77,13 @@ async function check(name) {
       await page.waitForFunction(n => JSON.parse(localStorage.getItem('darts-v1')).game.turns.flatMap(t => t.darts.filter(d => d.cam)).length > n, n, { timeout: 7000 })
         .catch(() => { throw new Error(`dart at ${at} was not seen`); });
       await sleep(700);
+    },
+    stop: async () => { await page.click('#camStop'); await sleep(500); },
+    start: async () => { await page.click('#camGo'); await page.waitForFunction(() => /^(Watching|Throw dart|Pull)/.test(document.getElementById('stat').textContent), null, { timeout: 15000 }); await sleep(1500); },
+    reload: async () => { // the darts stay in the board while the page is away
+      const darts = await page.evaluate(() => __darts);
+      await page.reload();
+      await page.evaluate(d => { __darts.push(...d); }, darts);
     },
     dart: i => p.throw(SPOTS[i]),
     pull: async () => { await page.evaluate(() => { __darts.length = 0; }); await sleep(2500); },

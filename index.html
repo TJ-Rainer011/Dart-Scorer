@@ -4,7 +4,12 @@
 <meta charset="utf-8">
 <title>Darts camera scorer</title>
 <meta name="claude:search" content="A darts scoreboard that watches a real dartboard through the phone camera and scores each dart. It finds the board by itself from a side angle, and any score can be tapped to change it. Plays 101 to 901 and round the clock with up to eight players. Has a tappable on-screen dartboard for manual scoring and corrections, undo, checkout hints and spoken scores. Bottle green with cream and red, like a pub board. Also called an automatic dart counter or autoscorer.">
-<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#0c3a2b">
+<link rel="manifest" href="manifest.json">
+<link rel="icon" href="icons/icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="icons/icon-180.png">
+<meta name="apple-mobile-web-app-title" content="Darts">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700&family=Barlow:wght@400;600&display=swap">
 <link rel="stylesheet" href="css/style.css">
 </head>
@@ -14,6 +19,10 @@
   <div id="hero" aria-hidden="true"></div>
   <main>
     <h1>Darts camera scorer</h1>
+    <h2>Players</h2>
+    <div id="players"></div>
+    <button id="addP">Add player</button>
+    <h2>Game</h2>
     <div class="pick" id="modes">
       <button id="mX" data-mode="x01">101 to 901</button>
       <button id="mC" data-mode="clock">Round the clock</button>
@@ -29,11 +38,17 @@
       <label class="sw"><input type="checkbox" id="cbull">Finish on the bull</label>
       <label class="sw"><input type="checkbox" id="cskip">Doubles move you 2 numbers, trebles 3</label>
     </div>
-    <h2>Players</h2>
-    <div id="players"></div>
-    <button id="addP">Add player</button>
     <button id="start" class="go">Start game</button>
     <button id="resume">Back to current game</button>
+    <button id="toStats">Players and stats</button>
+  </main>
+</section>
+
+<section id="stats" hidden>
+  <main>
+    <div class="bar"><button id="stBack">Back</button></div>
+    <h1 id="stT">Players</h1>
+    <div id="stB"></div>
   </main>
 </section>
 
@@ -42,6 +57,8 @@
     <div id="top"><h1 id="gname"></h1><div class="row"><button id="voice"></button><button id="newG">New game</button></div></div>
     <div class="L">
       <div id="now" aria-live="polite"><div><div class="who" id="who"></div><p id="msg"></p></div><div class="num big" id="big"></div></div>
+      <div id="chips"></div>
+      <div id="acts"><button id="miss">Miss</button><button id="undo">Undo</button><button id="next">Next player</button></div>
       <div id="others"></div>
       <div id="cam">
         <div id="camOff">
@@ -58,15 +75,29 @@
       </div>
     </div>
     <div class="R">
-      <div id="chips"></div>
       <div id="prev" hidden></div>
       <div id="bd"></div>
       <p class="soft" id="hint"></p>
-      <div id="acts"><button id="undo">Undo</button><button id="miss">Miss</button><button id="next">Next player</button></div>
     </div>
   </main>
 </section>
 
+<div id="cheer" aria-hidden="true" hidden></div>
+
+<dialog id="nm" aria-labelledby="nmT">
+  <form id="nmF">
+    <h2 id="nmT"></h2>
+    <label for="nmI">Name</label>
+    <input id="nmI" maxlength="18" autocomplete="off" autocapitalize="words" enterkeyhint="done" aria-describedby="nmE">
+    <p id="nmE" role="alert"></p>
+    <div class="row"><button type="button" id="nmX">Cancel</button><button class="go">Save</button></div>
+  </form>
+</dialog>
+<dialog id="del" aria-labelledby="delT">
+  <h2 id="delT"></h2>
+  <p>Their statistics go for good. Other players keep theirs.</p>
+  <div class="row"><button id="delN">Keep</button><button id="delY" class="go">Delete</button></div>
+</dialog>
 <dialog id="fix" aria-labelledby="fixT">
   <h2 id="fixT"></h2>
   <div id="fixQ"></div>

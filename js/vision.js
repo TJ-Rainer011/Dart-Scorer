@@ -167,6 +167,29 @@ export function trace(d,a,b,w,h,grain){
   if(end>3){d.x-=end*d.ux;d.y-=end*d.uy;d.len+=end}
   d.sure=d.far>45&&d.len>d.far*.72&&d.len<d.far*1.35;return d;
 }
+/* What the bare board should look like at a pixel, worked out from the picture itself: the beds two and four along on either
+   side have the same colours, and a dart rarely covers more than one of them. H: board mm -> px. Null off the board. */
+const TURNS=[-72,-36,36,72].map(a=>[Math.cos(rad(a)),Math.sin(rad(a))]);
+export function bareAt(f,w,h,inv,H,x,y){
+  const[X,Y]=ap(inv,x,y);if(X*X+Y*Y>226*226)return null;const s=[];
+  for(const[c,z]of TURNS){const[u,v]=ap(H,X*c-Y*z,X*z+Y*c),a=Math.round(u),b=Math.round(v);if(a>=0&&b>=0&&a<w&&b<h)s.push((b*w+a)*4)}
+  if(s.length<3)return null;
+  return[0,1,2].map(c=>{const q=s.map(j=>f[j+c]).sort((m,n)=>m-n),k=q.length>>1;return q.length%2?q[k]:(q[k-1]+q[k])/2});
+}
+/* Did the change make the board barer (near 0) or cover more of it (over 1)? Needs no picture of the empty board.
+   Null if too little of the change is on the board to tell. */
+export function barer(a,b,out,n,w,h,inv,H){
+  let now=0,was=1,k=0;const far=(f,i,t)=>Math.abs(f[i]-t[0])+Math.abs(f[i+1]-t[1])+Math.abs(f[i+2]-t[2]);
+  for(let i=0;i<out.length;i++)if(out[i]){const x=i%w,y=(i/w)|0,p=bareAt(a,w,h,inv,H,x,y),q=p&&bareAt(b,w,h,inv,H,x,y);if(q){was+=far(a,i*4,p);now+=far(b,i*4,q);k++}}
+  return k<n*.3?null:now/was;
+}
+/* The pixels a dart covers whose point is at board X, Y, as [x, y, x, y, ...]. lean: degrees it droops to either side in the picture */
+export function dartArea(H,out,X,Y,w,h,lean=0){
+  const[x0,y0]=ap(H,X,Y),[px,py]=out(X,Y),C=Math.cos(rad(lean)),Z=Math.sin(rad(lean)),ox=px*C-py*Z,oy=px*Z+py*C,l=Math.hypot(ox,oy)||1,r=Math.max(3,l*.06),o=[];
+  for(let y=Math.floor(Math.min(y0,y0+oy)-r);y<=Math.max(y0,y0+oy)+r;y++)for(let x=Math.floor(Math.min(x0,x0+ox)-r);x<=Math.max(x0,x0+ox)+r;x++){
+    if(x<0||y<0||x>=w||y>=h)continue;const u=((x-x0)*ox+(y-y0)*oy)/l,v=((x-x0)*oy-(y-y0)*ox)/l;if(u>l*.1&&u<l*.95&&Math.abs(v)<=r)o.push(x,y)}
+  return o;
+}
 /* Are the scored darts out? Looks only where they were, and allows for the light on the board right beside them, so a turned
    board, a moved lamp or a dart that was never seen does not matter. spot: per pixel, one bit for each dart; was: how much
    each dart stood out from the empty board; w: width of the picture. */

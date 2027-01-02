@@ -8,6 +8,7 @@
     "start": "node serve.mjs",
     "test": "node --test test/unit.test.mjs",
     "test:browser": "node test/browser.mjs",
+    "test:players": "node test/players.mjs",
     "test:recovery": "node test/recovery.mjs",
     "test:long": "node test/long-game.mjs"
   },
